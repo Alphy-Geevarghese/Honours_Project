@@ -1,0 +1,73 @@
+Real-Time Phonetic Error Detector
+===================================
+A full-stack application for real-time linguistic and phonetic analysis of spoken English sentences and vocabulary words.
+
+1. Project Goal
+---------------
+The objective of this project is to provide a modern web dashboard where users can record themselves speaking a target sentence or specific vocabulary word. The application instantly analyzes the audio, transcribes the speech, aligns the phonetic pronunciation with the expected standard pronunciation, and provides granular visual feedback (correct vs. mispronounced phonemes), along with an acoustic "Goodness of Pronunciation" (GOP) score.
+
+2. Technology Stack
+-------------------
+• Frontend: 
+  - HTML5, CSS3 (Custom properties, Flexbox, CSS Grid)
+  - Vanilla JavaScript (ES6)
+  - Web Audio API (for raw PCM microphone capture and WAV encoding natively in the browser)
+  - Chart.js (for phonetic accuracy visualisation)
+• Backend:
+  - Python 3.10
+  - Flask (REST API) & Flask-CORS
+  - HuggingFace Transformers (`wav2vec2-base-960h` Acoustic Model)
+  - Torchaudio / PyTorch
+  - NLTK (`cmudict` for the ARPAbet phonetic dictionary)
+  - Librosa (for acoustic clarity feature extraction)
+
+3. Architecture & Data Flow
+---------------------------
+1. Target Selection: The user selects a sentence to read, or switches to "Practice Mode" to select a specific word. If a word is selected, the frontend instantly fetches its ARPAbet transcription from the backend `/api/dictionary` endpoint.
+2. Audio Capture: The user clicks Record. The frontend requests microphone access via `navigator.mediaDevices.getUserMedia()`, capturing raw PCM audio data via an `AudioContext` and a `ScriptProcessorNode`.
+3. Pre-processing: The browser downsamples the raw PCM data to 16kHz (the required sample rate for Wav2Vec2) and manually encodes it into a standard `.wav` Blob format.
+4. Transmission: The frontend sends the `.wav` file and target text (sentence or word) to the backend via `POST /api/analyze` using `FormData`.
+5. Backend Processing:
+   - Target Lookups: The target text is converted to ARPAbet phonemes using CMUdict.
+   - ASR Inference: The WAV file is passed through the HuggingFace `facebook/wav2vec2-base-960h` model to generate a text transcription of what was spoken.
+   - Spoken Lookups: The transcribed text is converted to ARPAbet phonemes using CMUdict.
+6. Alignment: The target phoneme sequence and spoken phoneme sequence are aligned using a custom Python implementation of the Needleman-Wunsch algorithm, matching them up with gaps/insertions/deletions.
+7. Scoring: Misalignments are flagged as errors. A GOP score proxy is calculated using `librosa.feature.rms` (volume) and `librosa.feature.zero_crossing_rate` combined with the Levenshtein accuracy.
+8. Visualisation: The backend returns a JSON payload. The frontend instantly redraws the UI, presenting color-coded phoneme badges, an accuracy bar chart (`Chart.js`), and a static plot of the recorded audio waveform.
+
+4. Backend API Endpoints
+------------------------
+• POST /api/analyze
+  - Accepts: `multipart/form-data` containing `audio` (.wav file) and `target_sentence` (string).
+  - Returns JSON: `success` boolean, `phonemes` (array of match objects with spoken vs target mappings), `stats` (accuracy %, GOP score, total errors, match count).
+
+• GET /api/dictionary?word=<text>
+  - Accepts: A single string `word`.
+  - Returns JSON: The ARPAbet phoneme array for the requested word.
+
+• GET /api/health
+  - Returns JSON: Server status and compute device (CPU/CUDA).
+
+5. File Structure
+-----------------
+• index.html       - The main web dashboard HTML structure.
+• index.css        - All CSS styling, custom properties, and UI animations.
+• app.js           - Frontend logic, Web Audio capture, and API communication.
+• server.py        - The Flask server containing the AI inference and NLP logic.
+• requirements.txt - Python dependencies required to run the backend.
+
+6. Setup and Execution
+----------------------
+1. Ensure Python 3.10+ is installed.
+2. Install dependencies:
+   `pip install -r requirements.txt` (which installs flask, torch, transformers, nltk, librosa, etc).
+3. Start the backend:
+   `python server.py`
+4. Open the frontend:
+   Open `index.html` in any modern web browser. (Due to microphone security policies, it is recommended to serve this via a local server if file:// protocol is blocked, e.g. `python -m http.server 8000`).
+
+7. Future Enhancements
+----------------------
+- Transition to a forced-alignment acoustic model (like Montreal Forced Aligner) to obtain true frame-level GOP log-likelihoods rather than proxy scores.
+- Integrate real-time streaming inference using WebSockets.
+- Support additional languages/dictionaries beyond English ARPAbet.
